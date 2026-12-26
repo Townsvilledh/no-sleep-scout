@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>No-Sleep Scout</title>
+<style>
+:root{--bg:#0a0a0a;--card:#161310;--line:#2b2118;--text:#f5efe8;--muted:#b8a894;--orange:#ff7a1a;--pass:#3ddc84;--check:#ffb02e;--scrap:#ff5252}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(900px 500px at 80% -10%,#3a1c05,var(--bg));color:var(--text);font:16px/1.5 system-ui,sans-serif}
+main{max-width:880px;margin:0 auto;padding:28px 18px 60px}
+h1{font-size:34px;margin:0}h1 span{color:var(--orange)}
+.sub{color:var(--muted);margin:6px 0 18px}
+.bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:16px 0}
+button{background:var(--orange);color:#140a02;border:0;border-radius:999px;padding:11px 22px;font-weight:700;font-size:15px;cursor:pointer}
+button:disabled{opacity:.55;cursor:wait}
+.chip{border:1px solid var(--line);border-radius:999px;padding:5px 12px;color:var(--muted);font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 18px;margin:12px 0}
+.card h3{margin:0 0 4px;font-size:17px}.card a{color:var(--text);text-decoration:none}.card a:hover{color:var(--orange)}
+.meta{color:var(--muted);font-size:13px}.why{font-size:14px;margin-top:6px}
+.badge{font-size:11px;font-weight:800;letter-spacing:.06em;border-radius:6px;padding:2px 8px;vertical-align:2px}
+.PASS{background:#0d2b1a;color:var(--pass)}.CHECK{background:#2e2106;color:var(--check)}.SCRAP{background:#2e0d0d;color:var(--scrap)}
+.new{color:var(--orange);font-weight:700}
+.err{border-color:#5a2020;color:#ffb4b4}
+footer{color:var(--muted);font-size:13px;margin-top:28px}
+</style></head><body><main>
+<h1>No-Sleep <span>Scout</span></h1>
+<p class="sub">A personal agent living on a Fly.io Sprite. It searches live openings through the Tavily connector, gate-checks every find against my profile, remembers what it has seen on its persistent disk, and files an evidence brief per survivor. Scrapped lanes stay visible, with the reason.</p>
+<div id="profile" class="bar"></div>
+<div class="bar"><button id="run">Run the scout</button><span id="status" class="meta"></span></div>
+<div id="out"></div>
+<footer>Built during Fly.io Hack-mas 2026. Keys never enter the Sprite — connector calls go through the Fly gateway. AGPL-3.0-or-later.</footer>
+</main><script>
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+async function load(){const d=await(await fetch("/api/state")).json();render(d)}
+function render(d){
+  document.getElementById("profile").innerHTML=
+    `<span class="chip">${esc(d.profile.name)}</span>`+d.profile.projects.map(p=>`<span class="chip">${esc(p)}</span>`).join("")+
+    `<span class="chip">gates: solo · no fee · no passport/camera</span>`;
+  const out=document.getElementById("out"),st=document.getElementById("status");
+  if(!d.run){st.textContent="No run yet — the scout is awake, press run.";out.innerHTML="";return}
+  const r=d.run;
+  st.textContent=`Last run ${new Date(r.startedAt).toLocaleString()} · source: ${r.source||"none"} · ${r.total} finds, ${r.new} new`;
+  out.innerHTML=(r.errors||[]).map(e=>`<div class="card err">${esc(e)}</div>`).join("")+
+    r.finds.map(f=>`<div class="card"><h3><span class="badge ${f.verdict}">${f.verdict}</span>
+      <a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.title)}</a> ${f.isNew?'<span class="new">new</span>':""}</h3>
+      <div class="meta">score ${f.score}${f.prizeUSD?` · prize stated $${f.prizeUSD.toLocaleString()}`:""}${f.deadline?` · deadline ${f.deadline.slice(0,10)}`:""}</div>
+      ${f.reasons?.length?`<div class="why">Scrapped: ${esc(f.reasons.join("; "))}</div>`:""}
+      ${f.checks?.length?`<div class="why">Verify: ${esc(f.checks.join("; "))}</div>`:""}
+      ${f.brief?`<div class="why"><a href="/briefs/${esc(f.brief)}">Evidence brief</a>${f.box?` · ${esc(f.box.detail)}`:""}</div>`:""}
+      </div>`).join("");
+}
+document.getElementById("run").onclick=async e=>{
+  e.target.disabled=true;document.getElementById("status").textContent="Scouting live openings…";
+  try{await fetch("/api/run",{method:"POST"});await load()}
+  catch(err){document.getElementById("status").textContent="Run failed: "+err.message}
+  e.target.disabled=false;
+};
+load();
+</script></body></html>
